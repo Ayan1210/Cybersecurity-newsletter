@@ -122,7 +122,7 @@ async function summarize(items) {
 }
 
 async function buildDigest() {
-  if (!API_KEY) throw new Error('ANTHROPIC_API_KEY is not set');
+  if (!API_KEY) throw new Error('GEMINI_API_KEY is not set');
 
   const items = await collect();
   if (items.length === 0) throw new Error('no items collected; skipping today');
