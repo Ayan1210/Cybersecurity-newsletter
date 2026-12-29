@@ -28,10 +28,6 @@ The current deployment is available at **https://cybersecurity-newsletter-iota.v
 
 ---
 
-## Screenshots
-
-> The screenshots below are placeholders. Add the image files to `docs/screenshots/` with these names to display them.
-
 ### Homepage
 
 ![Homepage showing the publication date, headline, and the latest issue's stories](docs/screenshots/homepage.png)
