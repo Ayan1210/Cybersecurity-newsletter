@@ -8,7 +8,7 @@ const path = require('path');
 const Parser = require('rss-parser');
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
-const API_KEY = const API_KEY = process.env.OPENROUTER_API_KEY;
+const API_KEY = process.env.OPENROUTER_API_KEY;
 const MODEL = process.env.OPENROUTER_MODEL || 'meta-llama/llama-3.3-70b-instruct:free';
 const WINDOW_HOURS = 36; // a little overlap so nothing falls between runs
 const MAX_ITEMS_TO_MODEL = 60;
