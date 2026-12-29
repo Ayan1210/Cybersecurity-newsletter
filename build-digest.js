@@ -80,29 +80,26 @@ async function summarize(items) {
     '("critical", "high", "medium", or "info"). Respond with a JSON array only, ' +
     'with no preamble and no markdown fences.\n\nItems:\n' + numbered;
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
-    {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-goog-api-key': API_KEY,
-      },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
-      }),
-    }
-  );
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      authorization: `Bearer ${API_KEY}`,
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.2,
+      max_tokens: 2000,
+    }),
+  });
 
   if (!res.ok) {
-    throw new Error(`Gemini API ${res.status}: ${await res.text()}`);
+    throw new Error(`OpenRouter API ${res.status}: ${await res.text()}`);
   }
 
   const data = await res.json();
-  const text = (data.candidates?.[0]?.content?.parts || [])
-    .map((part) => part.text || '')
-    .join('');
+  const text = data.choices?.[0]?.message?.content || '';
 
   let picks;
   try {
