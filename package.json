@@ -1,6 +1,6 @@
 {
   "name": "techloop-digest",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "main": "digest-server.js",
   "engines": {
@@ -11,6 +11,7 @@
     "digest": "node build-digest.js"
   },
   "dependencies": {
+    "pg": "^8.11.3",
     "rss-parser": "^3.13.0"
   }
 }
