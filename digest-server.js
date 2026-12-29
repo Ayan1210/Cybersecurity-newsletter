@@ -1,17 +1,15 @@
 // digest-server.js
-// Serves the daily cybersecurity digest and builds today's issue once a day.
-// Uses only Node built-ins for serving, so it stays easy to host.
+// Serves the daily cybersecurity digest from Postgres.
+// Builds the issue when cron-job.org calls /build?secret=... once a day.
 
 const http = require('http');
-const fs = require('fs');
-const path = require('path');
+const db = require('./db');
 const { buildDigest } = require('./build-digest');
 
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
-const DIGEST_DIR = path.join(DATA_DIR, 'digests');
 const PORT = process.env.PORT || 3000;
-const SITE = process.env.SITE_URL || 'https://techloop.qzz.io';
-const BUILD_HOUR_UTC = 12; // build after noon UTC so the day's news has settled
+const SITE = process.env.SITE_URL || 'https://cybersecurity-newsletter.onrender.com';
+const BUILD_SECRET = process.env.BUILD_SECRET;
+const BUILD_HOUR_UTC = 12; // a backup check; the external cron is the main trigger
 
 const HTML = 'text/html; charset=utf-8';
 
@@ -20,33 +18,28 @@ const esc = (s) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])
   );
 
-function loadDigests() {
-  if (!fs.existsSync(DIGEST_DIR)) return [];
-  return fs
-    .readdirSync(DIGEST_DIR)
-    .filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f))
-    .sort()
-    .reverse()
-    .map((f) => JSON.parse(fs.readFileSync(path.join(DIGEST_DIR, f), 'utf8')));
-}
+const todayUTC = () => new Date().toISOString().slice(0, 10);
 
-// Scheduler: once a day, after BUILD_HOUR_UTC, build today's issue if it's missing.
-// Checks every 30 minutes, so a failed build is retried without any manual step.
+// Only one build at a time, so a cron call and the backup check can't collide.
 let building = false;
-async function ensureTodaysDigest() {
-  if (building) return;
-  const today = new Date().toISOString().slice(0, 10);
-  const exists = fs.existsSync(path.join(DIGEST_DIR, `${today}.json`));
-  if (exists || new Date().getUTCHours() < BUILD_HOUR_UTC) return;
-
+async function runBuild() {
+  if (building) return { status: 'busy' };
   building = true;
   try {
-    await buildDigest();
+    const date = await buildDigest();
+    return { status: 'ok', date };
   } catch (err) {
-    console.error('daily build failed:', err.message);
+    console.error('build failed:', err.message);
+    return { status: 'error', message: err.message };
   } finally {
     building = false;
   }
+}
+
+async function ensureTodaysDigest() {
+  if (new Date().getUTCHours() < BUILD_HOUR_UTC) return;
+  if (await db.hasDigest(todayUTC())) return;
+  await runBuild();
 }
 
 const STYLE = `
@@ -119,22 +112,34 @@ function send(res, status, type, body) {
   res.end(body);
 }
 
-const server = http.createServer((req, res) => {
-  const { pathname } = new URL(req.url, 'http://localhost');
-  const digests = loadDigests();
+async function handle(req, res) {
+  const url = new URL(req.url, 'http://localhost');
+  const { pathname } = url;
+
+  if (pathname === '/build') {
+    if (!BUILD_SECRET || url.searchParams.get('secret') !== BUILD_SECRET) {
+      return send(res, 403, 'application/json', JSON.stringify({ error: 'forbidden' }));
+    }
+    const result = await runBuild();
+    const status = result.status === 'error' ? 500 : 200;
+    return send(res, status, 'application/json', JSON.stringify(result));
+  }
 
   if (pathname === '/rss.xml') {
+    const digests = await db.listDigests(30);
     return send(res, 200, 'application/rss+xml; charset=utf-8', rss(digests));
   }
 
   if (pathname === '/') {
-    const body = digests.length
-      ? renderIssue(digests[0])
-      : '<p>The first issue will appear after today\'s build.</p>';
+    const [latest] = await db.listDigests(1);
+    const body = latest
+      ? renderIssue(latest)
+      : "<p>No issue yet. The next one will appear after today's build.</p>";
     return send(res, 200, HTML, layout('Cybersecurity Daily', body));
   }
 
   if (pathname === '/archive') {
+    const digests = await db.listDigests(365);
     const list = digests
       .map((d) => `<li><a href="/archive/${esc(d.date)}">${esc(d.date)}</a>, ${d.items.length} items</li>`)
       .join('');
@@ -148,13 +153,31 @@ const server = http.createServer((req, res) => {
 
   const match = pathname.match(/^\/archive\/(\d{4}-\d{2}-\d{2})$/);
   if (match) {
-    const issue = digests.find((d) => d.date === match[1]);
-    if (issue) return send(res, 200, HTML, layout(`Cybersecurity Daily ${issue.date}`, renderIssue(issue)));
+    const issue = await db.getDigest(match[1]);
+    if (issue) {
+      return send(res, 200, HTML, layout(`Cybersecurity Daily ${issue.date}`, renderIssue(issue)));
+    }
   }
 
   send(res, 404, HTML, layout('Not found', '<p>Page not found.</p>'));
+}
+
+const server = http.createServer((req, res) => {
+  handle(req, res).catch((err) => {
+    console.error(err);
+    send(res, 500, HTML, layout('Error', '<p>Something went wrong.</p>'));
+  });
 });
 
-server.listen(PORT, () => console.log(`listening on ${PORT}`));
-ensureTodaysDigest();
-setInterval(ensureTodaysDigest, 30 * 60 * 1000);
+db.init()
+  .then(() => {
+    server.listen(PORT, () => console.log(`listening on ${PORT}`));
+    ensureTodaysDigest().catch((err) => console.error('backup check failed:', err.message));
+    setInterval(() => {
+      ensureTodaysDigest().catch((err) => console.error('backup check failed:', err.message));
+    }, 30 * 60 * 1000);
+  })
+  .catch((err) => {
+    console.error('database init failed:', err.message);
+    process.exit(1);
+  });
