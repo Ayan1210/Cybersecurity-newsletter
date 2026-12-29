@@ -9,7 +9,7 @@ const Parser = require('rss-parser');
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const API_KEY = process.env.OPENROUTER_API_KEY;
-const MODEL = process.env.OPENROUTER_MODEL || '@preset/export-openrouter-api-keysk-or-v1';
+const MODEL = process.env.OPENROUTER_MODEL || '~recursive/flint-latest:free';
 const WINDOW_HOURS = 36; // a little overlap so nothing falls between runs
 const MAX_ITEMS_TO_MODEL = 60;
 
