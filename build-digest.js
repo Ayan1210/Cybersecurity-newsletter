@@ -80,28 +80,28 @@ async function summarize(items) {
     '("critical", "high", "medium", or "info"). Respond with a JSON array only, ' +
     'with no preamble and no markdown fences.\n\nItems:\n' + numbered;
 
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-api-key': API_KEY,
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model: MODEL,
-      max_tokens: 2000,
-      messages: [{ role: 'user', content: prompt }],
-    }),
-  });
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-goog-api-key': API_KEY,
+      },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
+      }),
+    }
+  );
 
   if (!res.ok) {
-    throw new Error(`Anthropic API ${res.status}: ${await res.text()}`);
+    throw new Error(`Gemini API ${res.status}: ${await res.text()}`);
   }
 
   const data = await res.json();
-  const text = data.content
-    .filter((block) => block.type === 'text')
-    .map((block) => block.text)
+  const text = (data.candidates?.[0]?.content?.parts || [])
+    .map((part) => part.text || '')
     .join('');
 
   let picks;
