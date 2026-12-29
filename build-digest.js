@@ -1,5 +1,5 @@
 // build-digest.js
-// Collects cybersecurity news from RSS feeds, asks Claude to pick and summarize
+// Collects cybersecurity news from RSS feeds, asks Gemini to pick and summarize
 // the important items, and writes one JSON file per day to DATA_DIR/digests.
 // Run manually with: npm run digest
 
@@ -8,8 +8,8 @@ const path = require('path');
 const Parser = require('rss-parser');
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
-const API_KEY = process.env.OPENROUTER_API_KEY;
-const MODEL = process.env.OPENROUTER_MODEL || '~recursive/flint-latest:free';
+const API_KEY = process.env.GEMINI_API_KEY;
+const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const WINDOW_HOURS = 36; // a little overlap so nothing falls between runs
 const MAX_ITEMS_TO_MODEL = 60;
 
@@ -80,26 +80,29 @@ async function summarize(items) {
     '("critical", "high", "medium", or "info"). Respond with a JSON array only, ' +
     'with no preamble and no markdown fences.\n\nItems:\n' + numbered;
 
-  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      authorization: `Bearer ${API_KEY}`,
-    },
-    body: JSON.stringify({
-      model: MODEL,
-      messages: [{ role: 'user', content: prompt }],
-      temperature: 0.2,
-      max_tokens: 2000,
-    }),
-  });
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-goog-api-key': API_KEY,
+      },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
+      }),
+    }
+  );
 
   if (!res.ok) {
-    throw new Error(`OpenRouter API ${res.status}: ${await res.text()}`);
+    throw new Error(`Gemini API ${res.status}: ${await res.text()}`);
   }
 
   const data = await res.json();
-  const text = data.choices?.[0]?.message?.content || '';
+  const text = (data.candidates?.[0]?.content?.parts || [])
+    .map((part) => part.text || '')
+    .join('');
 
   let picks;
   try {
@@ -119,7 +122,7 @@ async function summarize(items) {
 }
 
 async function buildDigest() {
-  if (!API_KEY) throw new Error('OPENROUTER_API_KEY is not set');
+  if (!API_KEY) throw new Error('GEMINI_API_KEY is not set');
 
   const items = await collect();
   if (items.length === 0) throw new Error('no items collected; skipping today');
