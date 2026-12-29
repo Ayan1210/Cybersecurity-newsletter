@@ -8,8 +8,8 @@ const path = require('path');
 const Parser = require('rss-parser');
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
-const API_KEY = process.env.ANTHROPIC_API_KEY;
-const MODEL = process.env.DIGEST_MODEL || 'claude-haiku-5-5';
+const API_KEY = process.env.GEMINI_API_KEY;
+const MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 const WINDOW_HOURS = 36; // a little overlap so nothing falls between runs
 const MAX_ITEMS_TO_MODEL = 60;
 
