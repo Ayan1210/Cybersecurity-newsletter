@@ -2,8 +2,7 @@
 
 A daily briefing on cybersecurity, vulnerabilities and digital threats. Cybersecurity Daily collects public reporting from several security news sources, uses an AI model to select and summarise the most significant items, and publishes each day's issue as a web page with an archive and an RSS feed.
 
-**Live site:** https://cybersecurity-newsletter-iota.vercel.app/
-
+**Live site:** https://cybersecurity-newsletter.onrender.com
 ---
 
 ## Overview
